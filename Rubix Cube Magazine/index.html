@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CUBES Magazine Preview</title>
+<style>
+  :root {
+    --bg: #2a2d31;
+    --bg2: #1b1d20;
+    --ink: #f2f2f2;
+    --muted: #a9adb3;
+    --btn: #3a3e44;
+    --btn-hover: #4a4f56;
+    --accent: #c3df95;
+    --flip-ms: 900ms;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: radial-gradient(ellipse at 50% 40%, var(--bg) 0%, var(--bg2) 75%);
+    color: var(--ink);
+    font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+    overflow: hidden;
+    user-select: none; -webkit-user-select: none;
+  }
+  header { width: 100%; padding: 14px 16px 0; text-align: center; }
+  header h1 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: .02em; }
+  header p { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+
+  #stage {
+    flex: 1; width: 100%; min-height: 0;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  /* Open-book footprint: two pages wide */
+  #book {
+    position: relative;
+    width: calc(var(--pw) * 2);
+    height: var(--ph);
+    perspective: 2600px;
+    transition: transform var(--flip-ms) cubic-bezier(.4,.1,.2,1);
+  }
+  #book.at-cover { transform: translateX(calc(var(--pw) * -0.5)); }
+  #book.at-back  { transform: translateX(calc(var(--pw) *  0.5)); }
+
+  .half { position: absolute; top: 0; width: 50%; height: 100%; }
+  .half.left  { left: 0; }
+  .half.right { left: 50%; }
+
+  .table-shadow { box-shadow: 0 18px 40px rgba(0,0,0,.55), 0 4px 10px rgba(0,0,0,.35); pointer-events: none; }
+
+  /* Stacked paper edges show how many leaves are on each side */
+  .edge {
+    position: absolute; top: 2px; bottom: 2px;
+    background: repeating-linear-gradient(90deg, #f4f4f1 0 1px, #cfcfca 1px 2px);
+    pointer-events: none;
+  }
+  .edge.left  { right: 100%; }
+  .edge.right { left: 100%; }
+
+  /* Flat page slots: every page image is kept loaded; only one is shown per slot */
+  .slot { background: #fff; overflow: hidden; cursor: pointer; }
+  .slot.empty { visibility: hidden; }
+  .pg {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    display: block; object-fit: fill; pointer-events: none;
+    -webkit-user-drag: none;
+    visibility: hidden;
+  }
+  .pg.on { visibility: visible; }
+
+  /* Gloss finish: soft specular sheen */
+  .gloss {
+    position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(115deg,
+      rgba(255,255,255,0) 30%, rgba(255,255,255,.10) 45%,
+      rgba(255,255,255,.03) 55%, rgba(255,255,255,0) 70%);
+  }
+  body.no-gloss .gloss { display: none; }
+
+  /* The single leaf that turns. Hidden when nothing is turning. */
+  #leaf {
+    position: absolute; top: 0; left: 50%; width: 50%; height: 100%;
+    transform-origin: 0 50%;
+    transform-style: preserve-3d;
+    pointer-events: none;
+    display: none;
+    z-index: 5;
+  }
+  #leaf.active { display: block; }
+  .face {
+    position: absolute; inset: 0; overflow: hidden; background: #fff;
+    backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  }
+  .face.back { transform: rotateY(180deg); }
+  .shade { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
+  .face.front .shade { background: linear-gradient(90deg, rgba(0,0,0,.35), rgba(0,0,0,.05)); }
+  .face.back  .shade { background: linear-gradient(270deg, rgba(0,0,0,.35), rgba(0,0,0,.05)); }
+
+  /* Controls */
+  #controls {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 10px 16px 18px; flex-wrap: wrap;
+  }
+  button {
+    background: var(--btn); color: var(--ink); border: 0; border-radius: 8px;
+    height: 36px; min-width: 40px; padding: 0 12px; font: inherit; cursor: pointer;
+  }
+  button:hover:not(:disabled) { background: var(--btn-hover); }
+  button:disabled { opacity: .35; cursor: default; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #label { min-width: 130px; text-align: center; font-variant-numeric: tabular-nums; }
+  .toggle { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); margin-left: 8px; cursor: pointer; }
+  .toggle input { accent-color: var(--accent); }
+
+  #loading {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: var(--bg2); color: var(--muted); z-index: 100; transition: opacity .4s;
+  }
+  #loading.done { opacity: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+  <div id="loading">Loading magazine…</div>
+
+  <header>
+    <h1>CUBES — December 2026 | Issue 01</h1>
+    <p>8.5 × 11 in · portrait · double-sided · full color · gloss</p>
+  </header>
+
+  <div id="stage">
+    <div id="book" class="at-cover">
+      <div class="half left table-shadow" id="shadowL"></div>
+      <div class="half right table-shadow" id="shadowR"></div>
+      <div class="half left" style="pointer-events:none"><div class="edge left" id="edgeL"></div></div>
+      <div class="half right" style="pointer-events:none"><div class="edge right" id="edgeR"></div></div>
+      <div class="half left slot" id="slotL" aria-label="Previous page"></div>
+      <div class="half right slot" id="slotR" aria-label="Next page"></div>
+      <div id="leaf">
+        <div class="face front" id="leafFront"></div>
+        <div class="face back" id="leafBack"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="controls">
+    <button id="first" title="Front cover (Home)" aria-label="Front cover">⏮</button>
+    <button id="prev"  title="Previous (←)" aria-label="Previous page">◀</button>
+    <span id="label" aria-live="polite">Front cover</span>
+    <button id="next"  title="Next (→)" aria-label="Next page">▶</button>
+    <button id="last"  title="Back cover (End)" aria-label="Back cover">⏭</button>
+    <label class="toggle"><input type="checkbox" id="gloss" checked> Gloss</label>
+  </div>
+
+<script>
+(() => {
+  const PAGE_COUNT = 16;            // pages in the PDF
+  const RATIO = 11 / 8.5;           // height / width (letter portrait)
+  const LEAVES = PAGE_COUNT / 2;    // each printed leaf = 2 pages (double-sided)
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const FLIP_MS = reduceMotion ? 1 : 900;
+  const EASE = 'cubic-bezier(.45,.05,.25,1)';
+
+  const $ = id => document.getElementById(id);
+  const book = $('book'), stage = $('stage'), leaf = $('leaf');
+  const src = n => `pages/page-${String(n).padStart(2, '0')}.jpg`;
+
+  // Fill a container with one <img> per page in `pages`, plus a gloss layer.
+  function fill(el, pages, extra = '') {
+    const map = {};
+    pages.forEach(n => {
+      const img = new Image();
+      img.className = 'pg'; img.alt = `Page ${n}`; img.src = src(n); img.decoding = 'async';
+      el.appendChild(img); map[n] = img;
+    });
+    el.insertAdjacentHTML('beforeend', '<div class="gloss"></div>' + extra);
+    return map;
+  }
+  const all = Array.from({ length: PAGE_COUNT }, (_, i) => i + 1);
+  const odd = all.filter(n => n % 2), even = all.filter(n => !(n % 2));
+  const slotL = { el: $('slotL'), imgs: fill($('slotL'), even) };
+  const slotR = { el: $('slotR'), imgs: fill($('slotR'), odd) };
+  const front = { el: $('leafFront'), imgs: fill($('leafFront'), odd, '<div class="shade"></div>') };
+  const back  = { el: $('leafBack'),  imgs: fill($('leafBack'),  even, '<div class="shade"></div>') };
+
+  function show(slot, page) {
+    for (const k in slot.imgs) slot.imgs[k].classList.toggle('on', +k === page);
+    slot.el.classList.toggle('empty', !page);
+  }
+  // State c = number of leaves turned. 0 = front cover, LEAVES = back cover.
+  const leftPage  = c => c > 0 ? 2 * c : 0;
+  const rightPage = c => c < LEAVES ? 2 * c + 1 : 0;
+
+  let current = 0, target = 0, busy = false;
+
+  function updateChrome(c) {
+    book.classList.toggle('at-cover', c === 0);
+    book.classList.toggle('at-back', c === LEAVES);
+    $('edgeL').style.width = c * 0.7 + 'px';
+    $('edgeR').style.width = (LEAVES - c) * 0.7 + 'px';
+    $('label').textContent = c === 0 ? 'Front cover' : c === LEAVES ? 'Back cover'
+      : `Pages ${2 * c} – ${2 * c + 1} of ${PAGE_COUNT}`;
+    $('first').disabled = $('prev').disabled = c === 0;
+    $('last').disabled = $('next').disabled = c === LEAVES;
+  }
+  function settleShadows(c) {
+    $('shadowL').style.visibility = leftPage(c) ? 'visible' : 'hidden';
+    $('shadowR').style.visibility = rightPage(c) ? 'visible' : 'hidden';
+  }
+
+  function flip(from, to) {
+    busy = true;
+    const forward = to > from;
+    updateChrome(to);
+    if (forward) {
+      // Leaf lifts the current right page and lands showing the new left page.
+      show(front, rightPage(from)); show(back, leftPage(to));
+      show(slotR, rightPage(to));
+    } else {
+      // Leaf lifts the current left page and lands showing the new right page.
+      show(back, leftPage(from)); show(front, rightPage(to));
+      show(slotL, leftPage(to));
+    }
+    $('shadowL').style.visibility = (leftPage(from) || leftPage(to)) ? 'visible' : 'hidden';
+    $('shadowR').style.visibility = (rightPage(from) || rightPage(to)) ? 'visible' : 'hidden';
+    leaf.classList.add('active');
+
+    const a = forward ? 'rotateY(0deg)' : 'rotateY(-180deg)';
+    const b = forward ? 'rotateY(-180deg)' : 'rotateY(0deg)';
+    const anim = leaf.animate([{ transform: a }, { transform: b }], { duration: FLIP_MS, easing: EASE, fill: 'forwards' });
+    const shadeKF = [{ opacity: 0 }, { opacity: 1 }, { opacity: 0 }];
+    leaf.querySelectorAll('.shade').forEach(s => s.animate(shadeKF, { duration: FLIP_MS, easing: 'ease-in-out' }));
+
+    anim.onfinish = () => {
+      if (forward) show(slotL, leftPage(to)); else show(slotR, rightPage(to));
+      leaf.classList.remove('active');
+      anim.cancel();
+      current = to;
+      settleShadows(current);
+      busy = false;
+      if (target !== current) flip(current, target);
+    };
+  }
+
+  function go(t) {
+    target = Math.max(0, Math.min(LEAVES, t));
+    if (!busy && target !== current) flip(current, target);
+  }
+  // While a turn is running, presses step from where the book is heading
+  const step = d => go((busy ? target : current) + d);
+
+  slotR.el.addEventListener('click', () => step(1));
+  slotL.el.addEventListener('click', () => step(-1));
+  $('first').onclick = () => go(0);
+  $('prev').onclick  = () => step(-1);
+  $('next').onclick  = () => step(1);
+  $('last').onclick  = () => go(LEAVES);
+  $('gloss').onchange = e => document.body.classList.toggle('no-gloss', !e.target.checked);
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { step(1); e.preventDefault(); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { step(-1); e.preventDefault(); }
+    else if (e.key === 'Home') go(0);
+    else if (e.key === 'End') go(LEAVES);
+  });
+
+  // Swipe on touch screens
+  let tx = null;
+  stage.addEventListener('touchstart', e => { tx = e.touches[0].clientX; }, { passive: true });
+  stage.addEventListener('touchend', e => {
+    if (tx == null) return;
+    const dx = e.changedTouches[0].clientX - tx; tx = null;
+    if (Math.abs(dx) > 40) step(dx < 0 ? 1 : -1);
+  });
+
+  function layout() {
+    const r = stage.getBoundingClientRect();
+    const pw = Math.max(80, Math.min((r.width - 48) / 2, (r.height * 0.9) / RATIO));
+    document.documentElement.style.setProperty('--pw', pw + 'px');
+    document.documentElement.style.setProperty('--ph', (pw * RATIO) + 'px');
+  }
+  window.addEventListener('resize', layout);
+  layout();
+
+  show(slotL, leftPage(0)); show(slotR, rightPage(0));
+  updateChrome(0); settleShadows(0);
+
+  // Load and decode every page up front so turning never waits on an image
+  Promise.all(all.map(n => { const i = new Image(); i.src = src(n); return i.decode().catch(() => {}); }))
+    .then(() => $('loading').classList.add('done'));
+})();
+</script>
+</body>
+</html>
